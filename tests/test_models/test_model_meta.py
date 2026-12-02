@@ -626,6 +626,24 @@ def test_model_validate_json_resolved():
     assert parsed_unknown.loader is None
 
 
+@pytest.mark.parametrize("similarity_fn_name", list(ScoringFunction))
+def test_model_meta_json_roundtrip_keeps_similarity_fn_name(
+    similarity_fn_name: ScoringFunction,
+):
+    """The saved `model_meta.json` of a model must load back for every similarity function."""
+    meta = ModelMeta.create_empty(
+        {
+            "name": "org/model",
+            "revision": "rev",
+            "similarity_fn_name": similarity_fn_name,
+        }
+    )
+
+    parsed = ModelMeta.model_validate_json_resolved(json.dumps(meta.to_dict()))
+
+    assert parsed.similarity_fn_name is similarity_fn_name
+
+
 def test_get_model_metas_n_parameters_lower_bound():
     """A lower-only range must filter; it used to be ignored without an upper bound."""
     one_b = 1_000_000_000
@@ -709,3 +727,17 @@ def test_model_meta_dtypes_are_named_not_torch_objects() -> None:
     assert isinstance(declared, OutputDType)
     assert declared.get_dtype() is torch.float16
     assert getattr(torch, declared) is torch.float16
+
+
+@pytest.mark.parametrize(
+    "name", ["model_names", "languages", "frameworks", "model_types", "modalities"]
+)
+def test_get_model_metas_rejects_single_string(name: str):
+    """A single string would be read as a sequence of characters."""
+    with pytest.raises(TypeError, match=f"`{name}` must be a list of strings"):
+        mteb.get_model_metas(**{name: "text"})
+
+
+def test_get_benchmarks_rejects_single_string():
+    with pytest.raises(TypeError, match="`names` must be a list of strings"):
+        mteb.get_benchmarks(names="MTEB(eng, v2)")
